@@ -1,0 +1,24 @@
+dsh-pet-blivechat — B站直播间弹幕点评插件 for DeepSeek Harness
+
+本项目采用 MIT 许可证，版权归 dsh-pet-blivechat contributors。
+
+第三方依赖与其许可证（保留各自版权声明）：
+
+1. sensitive-word-tool — MIT
+   Copyright (c) 2023 liuxueyong
+   来源：https://github.com/gavinning/sensitive-word-tool
+   用途：DFA 敏感词过滤与默认词表。默认词表版权归原作者，随依赖分发，
+         本项目不复制、不内嵌任何具体词条。
+
+2. ws — MIT
+   Copyright (c) 2013-2024 the ws contributors
+   来源：https://github.com/websockets/ws
+   用途：连接 blivechat 公共服务器的 WebSocket 客户端。
+
+本插件通过 blivechat 公共服务器（api1.blive.chat / api2.blive.chat，由 blivechat 作者运营）
+接收弹幕：主播身份码会发送给该第三方服务器，开放平台凭证由对方持有。本项目不存储任何
+开放平台凭证，只把你填的身份码保存在本机 ~/.dsh/pet-blivechat.json，不进仓库。
+
+本插件不依赖 bilibili-api / bilibili-api-python：该库已被 B站发函关停且为 GPLv3，本项目刻意避开。
+
+配置、词库文件、B站凭证（如有）均保存在用户本机 ~/.dsh/ 下，不进仓库、不进发布包。

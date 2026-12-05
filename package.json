@@ -1,0 +1,56 @@
+{
+  "name": "dsh-pet-blivechat",
+  "version": "0.1.0",
+  "description": "B站直播间弹幕 → dsh-pet 点评：只读弹幕、四层回避、仅本机。",
+  "type": "module",
+  "license": "MIT",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-pet",
+    "bilibili",
+    "live",
+    "danmaku",
+    "blivechat"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Camus2001/dsh-pet-blivechat.git"
+  },
+  "homepage": "https://github.com/Camus2001/dsh-pet-blivechat",
+  "bugs": {
+    "url": "https://github.com/Camus2001/dsh-pet-blivechat/issues"
+  },
+  "dependencies": {
+    "sensitive-word-tool": "^1.1.9",
+    "ws": "^8.14.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": false,
+      "inject": []
+    }
+  },
+  "files": [
+    "index.mjs",
+    "client.js",
+    "lib/",
+    "scripts/",
+    "dsh.plugin.json",
+    "cordis.patch.yml",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ]
+}
