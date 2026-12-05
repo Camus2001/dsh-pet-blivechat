@@ -14,8 +14,9 @@
  * 插件只靠 node_modules 副本 + dsh.profile.bundles 加载；旧版本留下的 file: 依赖和
  * lockfile 条目会在安装/卸载时清掉。装完重启 DSH 生效。可用 DSH_PROFILE 指定其它 profile。
  */
-import { cp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { cp, readFile, writeFile, rm } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -34,6 +35,53 @@ const FILTER_LOG = join(PET_DIR, 'blivechat-filter.log');
 const CFG = join(DSH_HOME, 'pet-blivechat.json');
 
 const SKIP = new Set(['node_modules', '.git', 'test', '.tmp', 'scripts', 'debug']);
+
+const requireFromScript = createRequire(import.meta.url);
+
+/** 找包的真实目录：优先 exports 暴露的 package.json，否则从入口文件往上找。 */
+function findPackageDir(name) {
+  try {
+    return dirname(requireFromScript.resolve(`${name}/package.json`));
+  } catch { /* 有的包 exports 不暴露 package.json */ }
+  try {
+    let dir = dirname(requireFromScript.resolve(name));
+    for (let i = 0; i < 12; i += 1) {
+      const pj = join(dir, 'package.json');
+      if (existsSync(pj)) {
+        try {
+          if (JSON.parse(readFileSync(pj, 'utf8')).name === name) return dir;
+        } catch { /* 坏 json 就继续往上 */ }
+      }
+      const up = dirname(dir);
+      if (up === dir) break;
+      dir = up;
+    }
+  } catch { /* 解析不到 */ }
+  return null;
+}
+
+/**
+ * 递归收集运行时依赖（含传递依赖），返回 name -> { dir, pkg }。
+ * 不假设 ROOT/node_modules 存在：npm 安装时依赖会被提升到上层 node_modules，
+ * 从源码目录复制会整个漏掉，所以必须按 Node 的解析规则真实定位。
+ */
+function collectRuntimeDeps(pkgJson) {
+  const found = new Map();
+  const queue = Object.keys(pkgJson.dependencies || {});
+  while (queue.length > 0) {
+    const name = queue.shift();
+    if (found.has(name)) continue;
+    const dir = findPackageDir(name);
+    if (!dir) { console.warn(`[install-dev] 未找到依赖 ${name}，跳过`); continue; }
+    let pkg = {};
+    try { pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')); } catch { /* ignore */ }
+    found.set(name, { dir, pkg });
+    for (const dep of Object.keys(pkg.dependencies || {})) {
+      if (!found.has(dep)) queue.push(dep);
+    }
+  }
+  return found;
+}
 
 const mode = process.argv.includes('--remove') ? 'remove'
   : process.argv.includes('--check') ? 'check' : 'install';
@@ -113,6 +161,11 @@ async function report() {
   console.log(`[install-dev] ${PKG_NAME}: ${installed ? '已安装' : '未安装'}，bundle ${registered ? '已注册' : '未注册'}`);
   console.log(`[install-dev] bundles 共 ${bundles.length} 项：${bundles.join(', ')}`);
   const repoVersion = (await readJson(join(ROOT, 'package.json'))).version;
+  const missingDeps = [...collectRuntimeDeps(await readJson(join(ROOT, 'package.json'))).keys()]
+    .filter((name) => !existsSync(join(MODULES, name)));
+  if (missingDeps.length > 0) {
+    console.log(`[install-dev] ⚠ profile 缺少运行时依赖：${missingDeps.join(', ')}（重新运行安装同步）`);
+  }
   if (installed) {
     const copyVersion = await readJson(join(DEST, 'package.json')).then((p) => p.version).catch(() => null);
     console.log(`[install-dev] 源版本  : ${repoVersion}`);
@@ -137,18 +190,22 @@ if (mode === 'remove') {
 
 await rm(DEST, { recursive: true, force: true });
 await cp(ROOT, DEST, { recursive: true, filter: (s) => !SKIP.has(s.split(/[\\/]/).pop()) });
-// 依赖在 profile/node_modules 里解析；复制本地 npm install 好的全部依赖
-// （ws、sensitive-word-tool），保证开箱即用。
-const localModules = join(ROOT, 'node_modules');
-if (existsSync(localModules)) {
-  for (const dep of await readdir(localModules)) {
-    if (dep.startsWith('.')) continue;              // .bin / .package-lock 之类
-    const src = join(localModules, dep);
-    const dst = join(MODULES, dep);
-    if (existsSync(dst)) continue;                  // profile 已有同名包就不覆盖
-    await cp(src, dst, { recursive: true });
-    console.log(`[install-dev] 已复制依赖 ${dep}`);
-  }
+// 依赖要放进 profile/node_modules 才能被插件解析。按 Node 的解析规则找真实路径，
+// 这样源码目录（npm install 在本地）和 npm 全局/局部安装（依赖被提升到上层）都能用。
+const selfPkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+const runtimeDeps = collectRuntimeDeps(selfPkg);
+let copiedDeps = 0;
+for (const [name, { dir }] of runtimeDeps) {
+  const dst = join(MODULES, name);
+  if (existsSync(dst)) continue;                    // profile 已有同名包就不覆盖
+  await cp(dir, dst, { recursive: true });
+  console.log(`[install-dev] 已复制依赖 ${name}`);
+  copiedDeps += 1;
+}
+if (runtimeDeps.size === 0) {
+  console.warn('[install-dev] ⚠ 没解析到运行时依赖，插件在 DSH 里可能加载失败');
+} else if (copiedDeps === 0) {
+  console.log(`[install-dev] 运行时依赖已在 profile 中（${runtimeDeps.size} 个）`);
 }
 await editProfile({ add: true });
 const cleaned = await cleanLockfile();

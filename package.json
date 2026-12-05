@@ -1,6 +1,6 @@
 {
   "name": "dsh-pet-blivechat",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "B站直播间弹幕 → dsh-pet 点评：只读弹幕、四层回避、仅本机。",
   "type": "module",
   "license": "MIT",
@@ -52,5 +52,8 @@
     "LICENSE",
     "NOTICE",
     "README.md"
-  ]
+  ],
+  "bin": {
+    "dsh-pet-blivechat-install": "./scripts/install-dev.mjs"
+  }
 }

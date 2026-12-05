@@ -8,19 +8,28 @@
 
 前置：桌面版 DSH，已装 `dsh-pet`；Node.js ≥ 20；一个**主播身份码**（B站「我的直播间→开始直播」或「交互应用中心」获取）。只需身份码，不用开发者凭证——连接走 blivechat 公共服务器。本插件只连你自己的直播间。
 
-从源码目录安装（desktop profile 由 DSH 桌面端独占管理，不能用 `dsh plugin add`）：
+desktop profile 由 DSH 桌面端独占管理，不能用 `dsh plugin add`，用下面任一方式安装。
+
+**方式一：npx（推荐）**
 
 ```bash
+npx dsh-pet-blivechat-install
+```
+
+**方式二：从源码**
+
+```bash
+git clone https://github.com/Camus2001/dsh-pet-blivechat.git
 cd dsh-pet-blivechat
 npm install
 node scripts/install-dev.mjs
 ```
 
-装完**重启 DSH** 生效。脚本会把插件和依赖复制进 desktop profile 并登记 bundle，不写 profile 的 `dependencies` / `pnpm-lock.yaml`。
+装完**重启 DSH** 生效。脚本会把插件和运行时依赖复制进 desktop profile 并登记 bundle，不写 profile 的 `dependencies` / `pnpm-lock.yaml`。
 
-- 只看会改什么：`node scripts/install-dev.mjs --check`
-- 用别的 profile：`DSH_PROFILE=xxx node scripts/install-dev.mjs`
-- 卸载：`node scripts/install-dev.mjs --remove`（加 `--purge` 连设置/日志一起删）
+- 只看会改什么：`npx dsh-pet-blivechat-install --check`（源码方式对应 `node scripts/install-dev.mjs --check`）
+- 用别的 profile：`DSH_PROFILE=xxx npx dsh-pet-blivechat-install`
+- 卸载：`npx dsh-pet-blivechat-install --remove`（加 `--purge` 连设置/日志一起删）
 
 ## 设置
 
