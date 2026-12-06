@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
     const TEXT = {
       nav: 'B站弹幕点评',
       title: 'B站直播间弹幕点评',
-      desc: '监听 B站直播间弹幕，经回避筛选后让宠物用气泡点评。只读弹幕，不登录、不发弹幕。',
+      desc: '监听 B站直播间弹幕，经回避筛选后让宠物用气泡点评。',
       actionNote: '宠物的动作动画跟随 dsh-pet 设置里的「对话动作联动」开关，本插件不单独控制。',
       loading: '加载中…',
       save: '保存',

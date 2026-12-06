@@ -1,14 +1,13 @@
 /**
  * dsh-pet-blivechat — B站直播间弹幕 → dsh-pet 点评。
  *
- * 只填主播身份码，经 blivechat 公共服务器（api1/api2.blive.chat）读自己直播间的弹幕
- * （只读、不发弹幕；开放平台凭证由 blivechat 公共服务器持有），
+ * 只填主播身份码，经 blivechat 公共服务器（api1/api2.blive.chat）读自己直播间的弹幕，
+ * 开放平台凭证由 blivechat 公共服务器持有，
  * 经四层回避筛选后，攒批交给 dsh-pet 的 /chat，让宠物用气泡 + 语音点评。
  *
  * 边界：
  * - 只填身份码即可连接；只连自己的直播间。
  * - 发给 pet 的文本带【直播间弹幕·非主人】来源标记 + 防泄密硬规则。
- * - 不抽帧、不看画面、不做视觉理解。
  * - 随 DSH 启停；pet 关就停；DSH 聚焦可暂停。
  */
 import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
