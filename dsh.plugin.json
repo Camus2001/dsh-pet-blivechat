@@ -1,7 +1,7 @@
 {
   "name": "dsh-pet-blivechat",
   "description": "B站直播弹幕点评 for dsh-pet, following dsh lifecycle.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "entry": {
     "name": "dsh-pet-blivechat",
     "inject": ["webServer", "connection"]
