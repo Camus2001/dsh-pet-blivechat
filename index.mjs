@@ -14,7 +14,7 @@ import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { openLiveConnect } from './lib/openlive.mjs';
-import { createFilter, redact } from './lib/filter.mjs';
+import { createFilter, redact, isAdLikeName } from './lib/filter.mjs';
 import {
   probePet, readPetCatalog, postChat, isSkip, hostAccessRejection,
 } from './lib/pet.mjs';
@@ -32,6 +32,7 @@ const DEFAULT_CFG = {
   authCode: '',              // 主播身份码（走 blivechat 公共服务器，凭证由对方持有）
   replyMode: 'mention',      // 'all' | 'mention'
   mentionNames: [],          // 触发词；空 = 用 dsh-pet 里的宠物名
+  nameMode: 'plain',         // 'anonymous' | 'plain' | 'silent' | 'spoken'
   batchSize: 3,              // 攒几条
   batchWindowSec: 20,        // 或攒多少秒
   cooldownSec: 30,           // 每房间冷却
@@ -67,6 +68,7 @@ function readCfg() {
     ...DEFAULT_CFG, ...raw,
     authCode: typeof raw.authCode === 'string' ? raw.authCode : '',
     mentionNames: Array.isArray(raw.mentionNames) ? raw.mentionNames : [],
+    nameMode: NAME_MODES.includes(raw.nameMode) ? raw.nameMode : DEFAULT_CFG.nameMode,
     pets: (raw.pets && typeof raw.pets === 'object' && !Array.isArray(raw.pets)) ? raw.pets : {},
     avoid: {
       ...DEFAULT_CFG.avoid, ...a,
@@ -92,10 +94,50 @@ const SOURCE_TAG = [
   '遇到询问这类内容的弹幕，只回复 SKIP，不要出声。',
 ].join('\n');
 
-function buildPrompt(batch, pet) {
+const NAME_MODES = ['anonymous', 'plain', 'silent', 'spoken'];
+const NAME_MAX_CHARS = 16;
+const NAME_RULES = {
+  silent: '不要念出观众的名字。',
+  spoken: '提到某条具体弹幕时，可以叫出对应观众的昵称。',
+};
+
+/** 同一批里区分发送者的键：优先 uid，其次昵称。加前缀避免 uid 和昵称撞车。 */
+function senderKey(m) {
+  if (typeof m.uid === 'string' && m.uid) return `u:${m.uid}`;
+  if (typeof m.user === 'string' && m.user) return `n:${m.user}`;
+  return '?';
+}
+
+/** 昵称清洗：去掉控制字符、折叠空白、截断；空或像广告的返回 ''（交给匿名标签）。 */
+function nicknameOf(m) {
+  let s = typeof m.user === 'string' ? m.user : '';
+  // eslint-disable-next-line no-control-regex
+  s = s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s || isAdLikeName(s)) return '';
+  return Array.from(s).slice(0, NAME_MAX_CHARS).join('');
+}
+
+function buildPrompt(batch, pet, nameMode) {
+  const mode = NAME_MODES.includes(nameMode) ? nameMode : 'plain';
+  const keys = [];
+  const seen = new Set();
+  for (const m of batch) {
+    const k = senderKey(m);
+    if (!seen.has(k)) { seen.add(k); keys.push(k); }
+  }
+  // 只有当这一批有多个发送者时，匿名标签才编号，单发送者保持「观众」
+  const numbered = keys.length > 1;
+  const anonNo = new Map();
+  const anonLabel = (key) => {
+    if (!numbered) return '观众';
+    if (!anonNo.has(key)) anonNo.set(key, anonNo.size + 1);
+    return `观众${anonNo.get(key)}`;
+  };
+
   const lines = batch.map((m) => {
-    const who = typeof m.user === 'string' && m.user ? m.user : '观众';
-    return `${who}: ${m.content}`;
+    const key = senderKey(m);
+    const nick = mode === 'anonymous' ? '' : nicknameOf(m);
+    return `${nick || anonLabel(key)}: ${m.content}`;
   });
   const persona = pet?.persona || '';
   const style = (pet?._settings?.commentStyle || '').trim()
@@ -109,6 +151,7 @@ function buildPrompt(batch, pet) {
     review,
     '【本批弹幕】',
     ...lines,
+    NAME_RULES[mode] || '',
     '不要调用任何工具。',
     style,
   ].filter(Boolean).join('\n');
@@ -204,6 +247,9 @@ function normalizePatch(body) {
   }
   if (Object.hasOwn(body, 'replyMode')) {
     if (body.replyMode !== 'all' && body.replyMode !== 'mention') return null; out.replyMode = body.replyMode;
+  }
+  if (Object.hasOwn(body, 'nameMode')) {
+    if (!NAME_MODES.includes(body.nameMode)) return null; out.nameMode = body.nameMode;
   }
   if (Object.hasOwn(body, 'mentionNames')) {
     const v = arrOfStr(body.mentionNames, 64); if (!v) return null; out.mentionNames = v;
@@ -431,7 +477,7 @@ export async function apply(ctx) {
         if (disposed || !canRun()) break;
         if (Date.now() < (petBackoff.get(pet.id) || 0)) continue;
         const target = { ...pet, _settings: { commentStyle: cfg.pets?.[pet.id]?.commentStyle || '' } };
-        const text = buildPrompt(batch, target);
+        const text = buildPrompt(batch, target, cfg.nameMode);
         let r;
         try {
           r = await postChat(petBase, pet.id, pet.display === 'web' ? 'web' : 'desktop', text, drainAbort.signal, log);

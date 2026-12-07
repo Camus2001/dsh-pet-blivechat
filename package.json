@@ -1,6 +1,6 @@
 {
   "name": "dsh-pet-blivechat",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "B站直播间弹幕 → dsh-pet 点评：四层回避、攒批降温、仅本机。",
   "type": "module",
   "license": "MIT",
