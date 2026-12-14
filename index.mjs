@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import { openLiveConnect } from './lib/openlive.mjs';
 import { createFilter, redact, isAdLikeName } from './lib/filter.mjs';
 import {
-  probePet, readPetCatalog, postChat, isSkip, hostAccessRejection,
+  probePet, readPetCatalog, postChat, isSkip, hostAccessRejection, setPetAuthCookie,
 } from './lib/pet.mjs';
 
 // ---- 路径与配置 -----------------------------------------------------------
@@ -165,7 +165,7 @@ function installSettingsApi(ctx, onWebServer, onConnection, host, focus, onConfi
       onWebServer(scoped.webServer);
       scoped.effect(() => scoped.webServer.register({
         kind: 'prefix', path: API_PREFIX, auth: 'required',
-        handler: (req, res) => { void handleSettings(req, res, host, focus, onConfigSaved); },
+        handler: (req, res, peer) => { void handleSettings(req, res, host, focus, onConfigSaved, peer); },
       }, 'dsh-pet-blivechat: settings'));
     });
   } catch (e) { log(`webServer inject failed: ${e.message}`); }
@@ -181,9 +181,9 @@ function send(res, status, obj) {
   } catch (e) { log(`respond ERR: ${e.message}`); }
 }
 
-async function handleSettings(req, res, host, focus, onConfigSaved) {
+async function handleSettings(req, res, host, focus, onConfigSaved, peer) {
   try {
-    const rejection = hostAccessRejection(host.getConnection?.(), req);
+    const rejection = peer ? undefined : hostAccessRejection(host.getConnection?.(), req);
     if (rejection) { send(res, rejection, { ok: false, reason: 'forbidden' }); return; }
     const origin = String(req.headers?.origin || '');
     if (origin && !/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) {
@@ -351,6 +351,61 @@ export async function apply(ctx) {
   const MAX_PENDING = 300;
 
   installSettingsApi(ctx, (ws) => { webServer = ws; }, (c) => { connection = c; }, settingsHost, focus, refreshConfig);
+
+  // 宿主 0.2.2-rc.2 起（含 0.3.x）移除了 connection.authenticatedUrl；带 token 的登录地址改为从
+  // webserver/entry-url 收集。事件与 emit 都必须在注入了 webServer 的作用域里做，
+  // 顶层 ctx 访问 ctx.webServer 会抛 "cannot get property ... without inject"。
+  let petAuth = null;
+  let loginEntry = "";
+  let collectEntryUrls = null;
+  try {
+    ctx.inject(['webServer'], (scoped) => {
+      scoped.on('webserver/entry-url', (baseUrl, entries) => {
+        for (const e of entries || []) {
+          if (typeof e?.url === 'string' && e.url.includes('token=')) {
+            loginEntry = e.url;
+          }
+        }
+      });
+      collectEntryUrls = (base) => {
+        const entries = [];
+        scoped.emit(scoped.webServer, 'webserver/entry-url', base, entries);
+        return entries;
+      };
+    });
+  } catch (e) { log('entry listener install failed: ' + (e && e.message ? e.message : e)); }
+  function launchLoginUrl(base) {
+    if (loginEntry) return loginEntry;
+    if (!collectEntryUrls) return '';
+    let entries = [];
+    try { entries = collectEntryUrls(base) || []; } catch { return ''; }
+    const hit = (entries || []).find((e) => typeof e?.url === 'string' && e.url.includes('token='));
+    if (hit) loginEntry = hit.url;
+    return hit?.url || '';
+  }
+  async function petCookie(force = false) {
+    if (!force && petAuth && Date.now() - petAuth.at < 10 * 60_000) return petAuth.cookie;
+    const port = typeof webServer?.port === 'number' ? webServer.port : 0;
+    if (!port) throw new Error('webServer port unavailable');
+    const scheme = webServer?.protocol === 'https:' ? 'https:' : 'http:';
+    const base = `${scheme}//127.0.0.1:${port}`;
+    const login = launchLoginUrl(base);
+    const token = login ? new URL(login).searchParams.get('token') : '';
+    if (!token) throw new Error('launch token unavailable');
+    const r = await fetch(`${base}/connect?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
+    const lines = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+    const raw = (lines.length > 0 ? lines.join('\n') : (r.headers.get('set-cookie') || '')).split('\n').join(';');
+    let cookie = "";
+    for (const part of raw.split(';')) {
+      const kv = part.trim();
+      if (kv.startsWith('dsh-auth-')) { cookie = kv; break; }
+    }
+    if (!cookie) throw new Error(`connect ${r.status}: no auth cookie`);
+    petAuth = { cookie, at: Date.now() };
+    return cookie;
+  }
+  setPetAuthCookie(petCookie);
+  void petCookie().catch(() => {});
 
   const canRun = () => petAlive && !dshFocused && !disposed;
 
