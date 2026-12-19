@@ -58,9 +58,12 @@ window.__ModuleLoader__.load({
       nameSpoken: '带昵称，念出',
       cadence: '节奏',
       batchSize: '攒批条数（N 条触发一次）',
-      batchWindow: '攒批窗口（秒，先到先触发）',
+      batchWindow: '攒批窗口（秒）',
+      cadenceHint: [
+        '攒批条数与攒批窗口先到先触发：攒够条数立即发送；不够条数则从第一条弹幕起等满窗口时间发送。',
+        '发送间隔：两次成功发送之间的最小间隔，间隔内的弹幕排队等待，不丢弹幕。',
+      ],
       cooldown: '发送间隔（秒）',
-      cooldownHint: '发送间隔：两次成功发送之间的最小间隔，间隔内的弹幕排队等待，不丢弹幕。',
       pauseOnFocus: 'DSH 聚焦时暂停',
       avoidTitle: '回避机制',
       avoidIntro: [
@@ -296,7 +299,7 @@ window.__ModuleLoader__.load({
               h('input', { type: 'number', min: 0, value: values[k], style: { width: 100 }, onChange: e => setField(k, e.target.value) }),
             )),
           ),
-          h(Hint, { style: { marginTop: 6 } }, t('cooldownHint')),
+          h(Hint, { style: { marginTop: 6, marginBottom: 4 } }, t('cadenceHint')),
           h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 10 } },
             h('input', { type: 'checkbox', checked: values.pauseOnFocus !== false, onChange: e => setField('pauseOnFocus', e.target.checked) }),
             h('span', null, t('pauseOnFocus')),
